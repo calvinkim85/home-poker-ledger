@@ -56,3 +56,8 @@ eq("fraction beyond cap", parseMoney("1000000000.00000001"), null);
 state.currency = "KRW";
 eq("half won", parseMoney("12.5"), 13);
 eq("less than half won", parseMoney("12.49999999999999999"), 12);
+
+state.currency = "USD";
+eq("no comma inside a decimal", parseMoney("1.234,567"), null);
+eq("missing leading group", parseMoney(",100"), null);
+eq("too many digits before first comma", parseMoney("1234,567"), null);

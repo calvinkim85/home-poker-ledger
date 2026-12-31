@@ -1231,12 +1231,14 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
        followed by exactly three digits; "20,50" is a European decimal and would
        otherwise become 2,050, so it is rejected rather than guessed at. */
     var t = raw.replace(/[\s'\u00a0\u2019\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, "");
-    if(/,(?!\d{3}(?!\d))/.test(t)) return null;
     var label = "(?:[A-Za-z]{0,3}\\p{Sc}|[A-Za-z]{3}|[\uc6d0\u5186\u5143])";
-    t = t.replace(/,/g, "")
-         .replace(new RegExp("^" + label, "u"), "")
+    t = t.replace(new RegExp("^" + label, "u"), "")
          .replace(new RegExp(label + "$", "u"), "");
-    if(t === "" || t === "." || t === "-") return null;
+    if(t.indexOf(",") >= 0){
+      if(!/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(t)) return null;
+      t = t.replace(/,/g, "");
+    }
+    if(t === "" || t === ".") return null;
     if(!/^\d*\.?\d*$/.test(t)) return null;
     /* Read the first discarded digit before converting to numbers. Scaling a
        binary float can turn a half-cent tie like 1.005 into 100.499… cents. */
