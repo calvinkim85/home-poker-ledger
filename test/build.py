@@ -66,6 +66,7 @@ def build():
         # the safety bounds parseMoney and load() rely on
         region(js, "  var MAX_AMOUNT", "\n\n"),
         region(js, "  function cur(){", "  /* ---------- persistence"),
+        func(js, "  function isPristine(){"),
         region(js, "  function totalIn(p){", "  /* ---------- rendering"),
         # settlementText lives among the rendering code, but it produces plain text
         # rather than DOM, so it can be run and asserted on like any other pure

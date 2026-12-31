@@ -25,3 +25,10 @@ log("-- a player saved before owed existed --");
 state.players = [{ name:"Old", buyIns:[2000], cashOut:0 }, { name:"B", buyIns:[2000], cashOut:4000 }];
 convertAll("USD", "EUR");
 eq("no owed field is still fine", state.players[0].owed || 0, 0);
+
+/* A debt can be the first amount recorded, before any rebuys or cash-outs. */
+state.defaultBuyIn = 2000;
+state.players = [{buyIns:[2000], cashOut:0, banker:true}, {buyIns:[2000], cashOut:0}];
+eq("untouched default stakes can reset", isPristine(), true);
+state.players[1].owed = 1500;
+eq("recorded credit must take the conversion path", isPristine(), false);

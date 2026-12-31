@@ -1800,7 +1800,7 @@
       return p.buyIns.length === 1 &&
              p.buyIns[0] === state.defaultBuyIn &&
              (p.cashOut === 0 || p.cashOut === "") &&
-             p.done !== true;
+             !p.owed && p.done !== true;
     });
   }
   function totalIn(p){
