@@ -148,3 +148,43 @@ var sum = (rm.transfers || []).reduce(function(a, x){ return a + x.cents; }, 0);
 eq("the biggest legal table settles without losing a unit",
    sum, 8 * MAX_BUYINS * MAX_AMOUNT * 100);
 eq("and does it in 8 transfers", (rm.transfers || []).length, 8);
+
+/* Ten seats, one early leaver and a later rebuy. Reconcile the actual transfers
+   per recipient, including the rounded change, before and after the edit. */
+CURRENCY_ORDER.forEach(function(code){
+  state.currency = code;
+  [0].concat(cur().step).forEach(function(step){
+    state.roundTo = step;
+    var errors = 0;
+    for(var game = 0; game < 100; game++){
+      var seats = [], pool = 0;
+      for(var i = 0; i < 10; i++){
+        var buys = [10000, Math.floor(rnd() * 10000)];
+        pool += buys[0] + buys[1];
+        seats.push({name:"S" + i, buyIns:buys, done:i === 0});
+      }
+      seats.forEach(function(p, i){
+        p.cashOut = i === 9 ? pool : Math.floor(rnd() * pool);
+        pool -= p.cashOut;
+      });
+      for(var edit = 0; edit < 2; edit++){
+        if(edit){ seats[4].buyIns.push(777); seats[7].cashOut += 777; }
+        var plan = roundingPlan(seats);
+        var entries = seats.map(function(p, i){
+          return {name:p.name, net:plan.paid[i] - totalIn(p)};
+        });
+        if(plan.left) entries.push({name:"Change", net:plan.left});
+        [settleNets(entries), settleViaBanker(entries, game % 10)].forEach(function(res){
+          if(res.carried || res.unpaid.length || res.unowed.length) errors++;
+          var moved = {};
+          res.transfers.forEach(function(t){
+            moved[t.from] = (moved[t.from] || 0) - t.cents;
+            moved[t.to] = (moved[t.to] || 0) + t.cents;
+          });
+          entries.forEach(function(e){ if((moved[e.name] || 0) !== e.net) errors++; });
+        });
+      }
+    }
+    eq(code + " step " + step + ": all seats reconcile before and after a rebuy", errors, 0);
+  });
+});
