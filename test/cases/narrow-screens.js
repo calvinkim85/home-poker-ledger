@@ -16,3 +16,6 @@ eq("the table has a scroll box", /\.table-scroll\{[^}]*overflow-x:auto/.test(htm
 eq("Korean payment rows wrap and names break", /\.ko-pay\{ flex-wrap:wrap; \}/.test(koTemplate) &&
    /\.ko-pay \.who\{[^}]*overflow-wrap:anywhere/.test(koTemplate), true);
 eq("Korean notes that list names can break", /\.ko-note, \.banner, \.notice\{ overflow-wrap:anywhere; \}/.test(koTemplate), true);
+
+eq("wide total and net can stack on small screens", /\.tally\{[^}]*flex-wrap:wrap/.test(html), true);
+eq("a chip can show the full ten digits and cents", /\.chip input\{[^}]*width:.*13ch/.test(html), true);

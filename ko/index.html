@@ -634,13 +634,18 @@
     padding-left:9px;
   }
   .chip input{
-    width:64px;
+    /* Keep a full buy-in visible even when content sizing is unavailable. */
+    width:calc(13ch + 12px);
+    min-width:64px;
     border:0;
     background:transparent;
     padding:8px 2px 8px 8px;
     font-size:.85rem;
     text-align:right;
     font-variant-numeric:tabular-nums;
+  }
+  @supports (field-sizing:content){
+    .chip input{ field-sizing:content; width:auto; max-width:calc(13ch + 12px); }
   }
   .chip input:focus-visible{ outline:2px solid var(--gold); outline-offset:1px; border-radius:4px; }
   .chip .cur{ font-family:var(--mono); font-size:.72rem; color:var(--ink-soft); }
@@ -699,6 +704,7 @@
 
   .tally{
     display:flex;
+    flex-wrap:wrap;
     gap:18px;
     justify-content:flex-start;
     font-family:var(--mono);
@@ -909,7 +915,7 @@
 
   @media (max-width:560px){
     .seat{ grid-template-columns:1fr; }
-    .seat-tools{ justify-content:flex-end; }
+    .seat-tools{ justify-content:flex-end; flex-wrap:wrap; }
     .actions .btn{ flex:1 1 auto; }
     .actions .btn.primary{ flex-basis:100%; }
   }
