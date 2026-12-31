@@ -1841,7 +1841,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
         notice("한 사람당 바이인은 " + MAX_BUYINS + "건까지입니다. 금액을 고쳐 주세요.");
         return;
       }
-      p.buyIns.push(state.defaultBuyIn); save(); render();
+      p.buyIns.push(state.defaultBuyIn); save(); hideResult(); render();
     });
     tools.appendChild(rebuy);
 
@@ -1891,9 +1891,10 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
       inp.value = toInput(amt);
       inp.setAttribute("aria-label", (idx + 1) + "번 플레이어 " + (bi + 1) + "번째 바이인");
       inp.addEventListener("input", function(){
+        hideResult();
         var v = parseMoney(inp.value);
         inp.classList.toggle("bad", v === null);
-        if(v !== null){ p.buyIns[bi] = v; save(); tally(); hideResult(); }
+        if(v !== null){ p.buyIns[bi] = v; save(); tally(); }
       });
       inp.addEventListener("blur", function(){
         if(parseMoney(inp.value) !== null) inp.value = toInput(p.buyIns[bi]);
@@ -1903,7 +1904,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
       x.type = "button";
       x.setAttribute("aria-label", (bi + 1) + "번째 바이인 삭제");
       x.addEventListener("click", function(){
-        p.buyIns.splice(bi, 1); save(); render();
+        p.buyIns.splice(bi, 1); save(); hideResult(); render();
       });
       chip.appendChild(x);
       chips.appendChild(chip);
@@ -1927,10 +1928,11 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
       cash.title = "잠겨 있습니다. 다시 열기를 누르면 수정할 수 있습니다.";
     }
     cash.addEventListener("input", function(){
+      hideResult();
       var v = parseMoney(cash.value);
       cash.classList.toggle("bad", v === null);
       /* 계산한 뒤에 금액을 고치면 이전 정산 결과를 내린다 */
-      if(v !== null){ p.cashOut = v; save(); tally(); hideResult(); }
+      if(v !== null){ p.cashOut = v; save(); tally(); }
     });
     cash.addEventListener("blur", function(){
       if(parseMoney(cash.value) !== null) cash.value = toInput(p.cashOut);
@@ -1954,11 +1956,12 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
       owed.setAttribute("aria-label", (idx + 1) + "번 플레이어가 아직 내지 않은 바이인");
       owed.title = "칩은 받았는데 아직 돈이 안 들어온 금액";
       owed.addEventListener("input", function(){
+        hideResult();
         var v = parseMoney(owed.value);
         /* 받은 칩보다 많이 빚질 수는 없다. */
         var bad = v === null || v > totalIn(p);
         owed.classList.toggle("bad", bad);
-        if(!bad){ p.owed = v; save(); tally(); hideResult(); }
+        if(!bad){ p.owed = v; save(); tally(); }
       });
       owed.addEventListener("blur", function(){
         var v = parseMoney(owed.value);
@@ -2119,6 +2122,13 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
   }
 
   function calculate(){
+    var invalid = playersEl.querySelector("input.bad, .bad input");
+    if(invalid){
+      hideResult();
+      notice("표시된 금액을 수정한 뒤 다시 정산해 주세요.");
+      invalid.focus();
+      return;
+    }
     var players = state.players;
 
     /* 가이드가 말하는 순서 위반 — 한 명이라도 안 센 상태에서 송금이 시작되면

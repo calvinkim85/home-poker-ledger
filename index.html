@@ -2144,6 +2144,7 @@
         return;
       }
       p.buyIns.push(state.defaultBuyIn);
+      hideResult();
       save();
       render();
       var chips = playersEl.children[idx].querySelectorAll(".chip input");
@@ -2233,10 +2234,11 @@
       cash.title = "Locked. Press Reopen to change it.";
     }
     cash.addEventListener("input", function(){
+      hideResult();
       var c = parseMoney(cash.value);
       cash.classList.toggle("bad", c === null);
       /* a settlement computed before this edit must not stay on screen */
-      if(c !== null){ p.cashOut = c; save(); updateTally(); hideResult(); }
+      if(c !== null){ p.cashOut = c; save(); updateTally(); }
     });
     cash.addEventListener("blur", function(){
       if(parseMoney(cash.value) !== null) cash.value = toInput(p.cashOut);
@@ -2262,12 +2264,13 @@
       owed.setAttribute("aria-label", "Buy-ins still unpaid by player " + (idx + 1));
       owed.title = "Chips they took without the cash arriving yet";
       owed.addEventListener("input", function(){
+        hideResult();
         var c = parseMoney(owed.value);
         /* Capped at what they actually bought in for: owing the bank more than you
            were ever given chips for is not a state the night can be in. */
         var bad = c === null || c > totalIn(p);
         owed.classList.toggle("bad", bad);
-        if(!bad){ p.owed = c; save(); updateTally(); hideResult(); }
+        if(!bad){ p.owed = c; save(); updateTally(); }
       });
       owed.addEventListener("blur", function(){
         var c = parseMoney(owed.value);
@@ -2309,9 +2312,10 @@
     inp.value = toInput(p.buyIns[ci]);
     inp.setAttribute("aria-label", "Buy-in " + (ci + 1) + " for player " + (idx + 1));
     inp.addEventListener("input", function(){
+      hideResult();
       var c = parseMoney(inp.value);
       chip.classList.toggle("bad", c === null);
-      if(c !== null){ p.buyIns[ci] = c; save(); updateTally(); hideResult(); }
+      if(c !== null){ p.buyIns[ci] = c; save(); updateTally(); }
     });
     inp.addEventListener("blur", function(){
       if(parseMoney(inp.value) !== null) inp.value = toInput(p.buyIns[ci]);
@@ -2355,6 +2359,13 @@
 
   /* ---------- calculate ---------- */
   function calculate(){
+    var invalid = playersEl.querySelector("input.bad, .bad input");
+    if(invalid){
+      hideResult();
+      showNotice("Correct the highlighted amount before settling.");
+      invalid.focus();
+      return;
+    }
     var players = state.players;
 
     /* "Settling before everyone is counted" is mistake number two in the guide: money

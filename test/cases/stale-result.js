@@ -20,3 +20,19 @@ function handlers(src, varName){
     eq(t[0] + ": " + v + " edit hides a stale settlement", hs.length > 0 && hs.every(function(h){ return /hideResult\(\)/.test(h); }), true);
   });
 });
+
+[["English", html], ["Korean", koTemplate]].forEach(function(pair){
+  var lang = pair[0], src = pair[1];
+  ["push", "splice"].forEach(function(op){
+    var edit = src.split("p.buyIns." + op + "(")[1].split("render();")[0];
+    eq(lang + ": " + op + " invalidates settlement", edit.indexOf("hideResult()") >= 0, true);
+  });
+  ["cash", "inp", "owed"].forEach(function(field){
+    var body = handlers(src, field)[0];
+    eq(lang + ": even rejected " + field + " edits hide payments",
+       body.split(/if\s*\(/)[0].indexOf("hideResult()") >= 0, true);
+  });
+  eq(lang + ": calculate refuses invalid player amounts before computing payments",
+     /playersEl\.querySelector\([^)]*\.bad[^)]*\)[\s\S]*?return;/.test(
+       src.split("function calculate(){")[1].split("var potIn")[0]), true);
+});
