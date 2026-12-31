@@ -46,3 +46,13 @@ eq("yen suffix", parseMoney("3000円"), 3000);
 state.currency = "CNY";
 eq("yuan suffix", parseMoney("100元"), 10000);
 state.currency = "USD";
+
+/* Decimal ties must round up even when binary scaling lands just below a half. */
+eq("one dollar plus half a cent", parseMoney("1.005"), 101);
+eq("grouped half cent", parseMoney("$1,024.235"), 102424);
+eq("below half stays down", parseMoney("1.00499999999999999"), 100);
+eq("carry into next dollar", parseMoney("9.995"), 1000);
+eq("fraction beyond cap", parseMoney("1000000000.00000001"), null);
+state.currency = "KRW";
+eq("half won", parseMoney("12.5"), 13);
+eq("less than half won", parseMoney("12.49999999999999999"), 12);

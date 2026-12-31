@@ -1405,15 +1405,14 @@
          .replace(new RegExp("^" + label, "u"), "")
          .replace(new RegExp(label + "$", "u"), "");
     if(t === "" || t === "." || t === "-") return null;
-    if(!/^-?\d*\.?\d*$/.test(t)) return null;
-    var n = parseFloat(t);
-    /* Above MAX_AMOUNT the value cannot be held exactly once it is scaled to minor
-       units, and the old code returned it anyway: typing twenty 9s displayed
-       $100,000,000,000,000,000,000.00 — a different number from the one entered, with
-       no indication anything had happened. Rejecting marks the field and keeps the
-       last good value, which is the honest failure. */
-    if(!isFinite(n) || n < 0 || n > MAX_AMOUNT) return null;
-    return Math.round(n * minor(state.currency));
+    if(!/^\d*\.?\d*$/.test(t)) return null;
+    /* Read the first discarded digit before converting to numbers. Scaling a
+       binary float can turn a half-cent tie like 1.005 into 100.499… cents. */
+    var parts = t.split("."), whole = Number(parts[0]), fraction = parts[1] || "";
+    if(whole > MAX_AMOUNT || (whole === MAX_AMOUNT && /[1-9]/.test(fraction))) return null;
+    var dec = cur().dec;
+    return whole * minor(state.currency) + Number(fraction.padEnd(dec, "0").slice(0, dec))
+      + (fraction.charAt(dec) >= "5" ? 1 : 0);
   }
   function fmt(units){
     var c = cur();
