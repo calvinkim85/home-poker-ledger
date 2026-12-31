@@ -482,6 +482,7 @@
     done.title = p.done ? "이 사람을 다시 게임에 넣습니다" : "최종 칩을 확정하고 잠급니다";
     done.setAttribute("aria-pressed", p.done ? "true" : "false");
     done.addEventListener("click", function(){
+      if(!validAmounts()) return;
       p.done = !p.done; save(); hideResult(); render();
     });
     tools.appendChild(done);
@@ -753,14 +754,19 @@
     return lines.join("\n");
   }
 
-  function calculate(){
+  function validAmounts(){
     var invalid = playersEl.querySelector("input.bad, .bad input");
     if(invalid){
       hideResult();
       notice("표시된 금액을 수정한 뒤 다시 정산해 주세요.");
       invalid.focus();
-      return;
+      return false;
     }
+    return true;
+  }
+
+  function calculate(){
+    if(!validAmounts()) return;
     var players = state.players;
 
     /* 가이드가 말하는 순서 위반 — 한 명이라도 안 센 상태에서 송금이 시작되면

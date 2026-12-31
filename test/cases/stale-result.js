@@ -33,6 +33,12 @@ function handlers(src, varName){
        body.split(/if\s*\(/)[0].indexOf("hideResult()") >= 0, true);
   });
   eq(lang + ": calculate refuses invalid player amounts before computing payments",
-     /playersEl\.querySelector\([^)]*\.bad[^)]*\)[\s\S]*?return;/.test(
+     /if\(!validAmounts\(\)\) return;/.test(
        src.split("function calculate(){")[1].split("var potIn")[0]), true);
+});
+
+[["English", html], ["Korean", koTemplate]].forEach(function(pair){
+  var lock = pair[1].split('done.addEventListener("click", function(){')[1].split("p.done = !p.done")[0];
+  eq(pair[0] + ": never lock a previous amount over an invalid edit",
+     /if\(!validAmounts\(\)\) return;/.test(lock), true);
 });

@@ -2187,6 +2187,7 @@
       : "Record their final count and lock it";
     done.setAttribute("aria-pressed", p.done ? "true" : "false");
     done.addEventListener("click", function(){
+      if(!validAmounts()) return;
       p.done = !p.done;
       save();
       render();
@@ -2365,14 +2366,19 @@
   }
 
   /* ---------- calculate ---------- */
-  function calculate(){
+  function validAmounts(){
     var invalid = playersEl.querySelector("input.bad, .bad input");
     if(invalid){
       hideResult();
       showNotice("Correct the highlighted amount before settling.");
       invalid.focus();
-      return;
+      return false;
     }
+    return true;
+  }
+
+  function calculate(){
+    if(!validAmounts()) return;
     var players = state.players;
 
     /* "Settling before everyone is counted" is mistake number two in the guide: money
