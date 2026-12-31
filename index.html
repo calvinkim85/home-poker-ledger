@@ -2071,6 +2071,13 @@
     return out;
   }
 
+  /* A routed payment makes the banker carry any unassigned remainder.
+     Preserve the original nets for comparison and count rounded change once. */
+  function settlementTotals(entries, res, bankerIdx){
+    var paid = res.carried ? gapToBanker(entries, bankerIdx, res.carried) : entries;
+    return { entries:paid, balance:paid.reduce(function(sum, e){ return sum + e.net; }, 0) };
+  }
+
   function joinNames(names){
     if(names.length === 1) return names[0];
     return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
@@ -2407,14 +2414,6 @@
     }
     var absorbed = adj.side !== null;
     var gapOnBanker = diff !== 0 && state.gapMode === "banker" && bIdx >= 0;
-    /* Whenever the gap has been assigned to anybody, the seats table has to show the
-       figure people are actually settling on. Showing the raw net alone made the
-       banker read +$15.00 in the table while the payments handed her $5.00 - the row
-       not adding up in front of someone checking it by hand, which is the exact
-       failure the rounding column was built to avoid. */
-    var adjHead = adjustedColumn(adj, gapOnBanker);
-    var adjusted = adjHead !== null;
-
     /* The change is a creditor like any other, so the existing solver places it with
        no special handling and the nets still sum the way settleNets expects. Without
        this entry the losers would be told to pay out more than the winners receive,
@@ -2428,6 +2427,9 @@
        to whatever it was earmarked for, which falls out of this for free. */
     var viaBanker = state.payVia === "banker" && bIdx >= 0;
     var res = viaBanker ? settleViaBanker(entries, bIdx) : settleNets(entries);
+    var totals = settlementTotals(entries, res, bIdx);
+    var adjHead = adjustedColumn(adj, gapOnBanker || res.carried);
+    var adjusted = adjHead !== null;
 
     resultEl.textContent = "";
     resultEl.hidden = false;
@@ -2466,7 +2468,9 @@
         var who = Object.keys(adj.taken).map(function(k){
           return { name:raw[k].name, amt:adj.taken[k] };
         }).sort(function(a, b){ return b.amt - a.amt; });
-        var outcome = leftover
+        var outcome = res.carried
+          ? ". " + entries[bIdx].name + " covers the remaining " + fmt(res.carried) + "."
+          : leftover
           ? ". Everyone finishes in the order they placed. " + leftover
           : ", so the payments below settle exactly. Everyone finishes in the order they placed.";
         short.textContent = (adj.side === "winners"
@@ -2495,6 +2499,7 @@
       resultEl.appendChild(el("p", "none",
         potIn === 0 && potOut === 0
           ? "Nothing entered yet — add buy-ins and cash-outs, then calculate."
+          : diff ? "No transfers to show. Check the discrepancy above."
           : "Nobody owes anybody. Everyone finished level."));
     }else{
       var ol = el("ol", "transfers");
@@ -2517,7 +2522,7 @@
        accounted for on its own line in the footer, so the column still totals. */
     var rows = players.map(function(p, i){
       return { name:raw[i].name, inn:totalIn(p), out:plan.paid[i],
-               net:raw[i].net, adjNet:adj.entries[i].net, cut:adj.taken[i] || 0 };
+               net:raw[i].net, adjNet:totals.entries[i].net, cut:adj.taken[i] || 0 };
     }).sort(function(a, b){ return b.net - a.net; });
 
     var tbl = el("table", "summary");
@@ -2559,8 +2564,8 @@
       cr.appendChild(el("td", null, "Rounded off → " + roundDestName()));
       cr.appendChild(el("td", null, ""));
       cr.appendChild(el("td", null, fmt(plan.left)));
-      cr.appendChild(el("td", null, ""));
-      if(adjusted) cr.appendChild(el("td", null, ""));
+      cr.appendChild(el("td", null, fmtSigned(plan.left)));
+      if(adjusted) cr.appendChild(el("td", null, fmtSigned(plan.left)));
       tfoot.appendChild(cr);
     }
     var fr = el("tr");
@@ -2568,7 +2573,7 @@
     fr.appendChild(el("td", null, fmt(potIn)));
     fr.appendChild(el("td", null, fmt(potOut)));
     fr.appendChild(el("td", null, fmtSigned(diff)));
-    if(adjusted) fr.appendChild(el("td", null, fmt(0)));
+    if(adjusted) fr.appendChild(el("td", null, fmtSigned(totals.balance)));
     tfoot.appendChild(fr);
     tbl.appendChild(tfoot);
     var tblWrap = el("div", "table-scroll");
@@ -2635,7 +2640,7 @@
         lines.push(t.from + " pays " + t.to + " " + fmt(t.cents));
       });
     }else{
-      lines.push("No payments needed — everyone finished level.");
+      lines.push(diff ? "No transfers to show. Check the discrepancy below." : "No payments needed — everyone finished level.");
     }
     lines.push("", "Net by player:");
     rows.forEach(function(r){
@@ -2648,7 +2653,9 @@
     if(bankerLabel){
       lines.push("", "Everyone settles with " + bankerLabel + ".");
     }
-    if(bankerGap){
+    if(res.carried && adj && adj.side){
+      lines.push(bankerLabel + " covers the remaining " + fmt(res.carried) + ".");
+    }else if(bankerGap){
       lines.push((bankerLabel || "The banker") + (bankerGap > 0
         ? " covers the " + fmt(bankerGap) + " the count is over."
         : " keeps the " + fmt(-bankerGap) + " the count is short."));
@@ -2668,7 +2675,9 @@
         var short = res.unpaid.length ? listNames(res.unpaid) + " still cannot be paid in full."
           : res.unowed.length ? listNames(res.unowed) + " still " + verb(res.unowed.length, "owes", "owe") + " money with nobody to pay."
           : "";
-        lines.push(short
+        lines.push(res.carried
+          ? "The top " + adj.side + " covered only part of the gap."
+          : short
           ? "The gap was split between the top " + adj.side + ", but not all of it could be covered: " + short
           : "The gap was split between the top " + adj.side + ", so the payments above settle exactly.");
       }

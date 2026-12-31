@@ -716,7 +716,7 @@
         lines.push(t.from + " → " + t.to + "  " + fmt(t.cents));
       });
     }else{
-      lines.push("보낼 돈이 없습니다 — 모두 본전입니다.");
+      lines.push(diff ? "송금 내역이 없습니다. 아래 차이를 확인해 주세요." : "보낼 돈이 없습니다 — 모두 본전입니다.");
     }
     lines.push("", "플레이어별 손익:");
     rows.forEach(function(r){
@@ -745,6 +745,8 @@
     if(diff !== 0){
       lines.push("주의: 칩이 " + fmt(Math.abs(diff)) + (diff < 0 ? " 모자랍니다." : " 더 많습니다."));
     }
+    if(res.unpaid.length) lines.push(koList(res.unpaid) + " 받을 돈이 남았습니다.");
+    if(res.unowed.length) lines.push(koList(res.unowed) + " 낼 돈이 남았습니다.");
     var now = new Date(), pad = function(n){ return (n < 10 ? "0" : "") + n; };
     lines.push("", "정산일 " + now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" +
       pad(now.getDate()) + " · homepokerledger.com/ko");
@@ -789,7 +791,6 @@
       adj = { entries: gapToBanker(raw, bIdx, diff), taken: {}, side: null };
     }
     var gapOnBanker = diff !== 0 && state.gapMode === "banker" && bIdx >= 0;
-    var adjHead = adjustedColumn(adj, gapOnBanker);
 
     var entries = adj.entries;
     if(plan.left > 0){
@@ -797,10 +798,12 @@
     }
     var viaBanker = state.payVia === "banker" && bIdx >= 0;
     var res = viaBanker ? settleViaBanker(entries, bIdx) : settleNets(entries);
+    var totals = settlementTotals(entries, res, bIdx);
+    var adjHead = adjustedColumn(adj, gapOnBanker || res.carried);
 
     var rows = players.map(function(p, i){
       return { name: nameOf(p, i), inn: totalIn(p), out: plan.paid[i],
-               net: raw[i].net, adjNet: adj.entries[i].net, cut: adj.taken[i] || 0 };
+               net: raw[i].net, adjNet: totals.entries[i].net, cut: adj.taken[i] || 0 };
     }).sort(function(a, b){ return b.net - a.net; });
 
     resultEl.textContent = "";
@@ -828,7 +831,8 @@
         line.textContent = (adj.side === "winners"
           ? koList(who) + " 쪽에서 그만큼 덜 가져갑니다."
           : koList(who) + " 쪽 빚이 그만큼 줄어듭니다.") +
-          " 등수는 바뀌지 않습니다.";
+          (res.carried ? " 남은 차이 " + fmt(res.carried) + "은 " + raw[bIdx].name + "님이 부담합니다."
+                       : " 등수는 바뀌지 않습니다.");
         banner.appendChild(line);
       }else if(gapOnBanker){
         var bl = el("div");
@@ -871,7 +875,7 @@
       });
       resultEl.appendChild(list);
     }else{
-      resultEl.appendChild(el("p", null, "보낼 돈이 없습니다. 모두 본전입니다."));
+      resultEl.appendChild(el("p", null, diff ? "송금 내역이 없습니다. 위 차이를 확인해 주세요." : "보낼 돈이 없습니다. 모두 본전입니다."));
     }
 
     if(res.unpaid && res.unpaid.length){
@@ -923,8 +927,8 @@
       cr.appendChild(el("td", null, "남는 돈 → " + roundDestName()));
       cr.appendChild(el("td", null, ""));
       cr.appendChild(el("td", null, fmt(plan.left)));
-      cr.appendChild(el("td", null, ""));
-      if(adjHead) cr.appendChild(el("td", null, ""));
+      cr.appendChild(el("td", null, fmtSigned(plan.left)));
+      if(adjHead) cr.appendChild(el("td", null, fmtSigned(plan.left)));
       tf.appendChild(cr);
     }
     var fr = el("tr");
@@ -932,7 +936,7 @@
     fr.appendChild(el("td", null, fmt(potIn)));
     fr.appendChild(el("td", null, fmt(potOut)));
     fr.appendChild(el("td", null, fmtSigned(diff)));
-    if(adjHead) fr.appendChild(el("td", null, fmt(0)));
+    if(adjHead) fr.appendChild(el("td", null, fmtSigned(totals.balance)));
     tf.appendChild(fr); tbl.appendChild(tf);
     var tblWrap = el("div", "table-scroll");
     tblWrap.appendChild(tbl);

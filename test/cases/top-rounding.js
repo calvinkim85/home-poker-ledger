@@ -30,3 +30,20 @@ var adj2 = absorbGap(raw2, 400);
 var res2 = settleNets(adj2.entries);
 eq("nothing unpaid", res2.unpaid.length + res2.unowed.length, 0);
 eq("still 'settle exactly'", /settle exactly/.test(settlementText(res2, [], 2000, 2400, 400, false, adj2, plan2, null, 0, null)), true);
+
+log("-- no transfer is not proof of a level game --");
+eq("unpaid game is not level", /finished level/.test(text), false);
+var hub = settleViaBanker(entries, 1);
+var routed = settlementText(hub, [], potIn, potOut, diff, true, adj, plan, "B", hub.carried, []);
+eq("banker covers remainder", hub.carried, 50);
+eq("partial split via banker is not a full split", /settle exactly/.test(routed), false);
+eq("banker's payment is the remainder", routed.indexOf("B covers the remaining $0.50") >= 0, true);
+
+var direct = settlementTotals(entries, res, 1);
+var throughBank = settlementTotals(entries, hub, 1);
+eq("direct total shows the unpaid change", direct.balance, 50);
+eq("routed banker row includes the change", throughBank.entries[1].net, -50);
+eq("routed total including change", throughBank.balance, 0);
+eq("raw banker row stays untouched", entries[1].net, 0);
+var short = [{ name:"A", net:-500 }, { name:"B", net:0 }];
+eq("banker keeps a shortage", settlementTotals(short, settleViaBanker(short, 1), 1).entries[1].net, 500);
