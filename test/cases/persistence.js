@@ -257,6 +257,7 @@ store[KEY] = JSON.stringify({ players:[{name:"A",buyIns:[2000],cashOut:2000},
 load();
 eq("loading a bankerless game drops the gap setting", state.gapMode, "show");
 eq("loading a bankerless game drops the routing", state.payVia, "fewest");
+eq("the host is asked who banked before anyone covers it", state.askBanker, true);
 
 /* Same for a crafted link, which is the version an attacker controls. */
 var noBanker = decodeShare("#g=" + encodeURIComponent(JSON.stringify(
@@ -297,3 +298,9 @@ eq("and the seat with none", cgot && cgot.players[0].owed, 0);
 var junkOwed = decodeShare("#g=" + encodeURIComponent(JSON.stringify(
   { c:"USD", p:[{n:"A",b:[2000],o:3000,w:"free money"},{n:"B",b:[2000],o:1000}] })));
 eq("a junk debt in a link clamps to zero", junkOwed && junkOwed.players[0].owed, 0);
+
+reset2(); state.players = [{name:"A",buyIns:[2000],cashOut:1000},{name:"B",buyIns:[2000],cashOut:3100}];
+state.gapMode = "even";
+eq("a share link keeps an even split", decodeShare(shareUrl().slice(shareUrl().indexOf("#"))).gapMode, "even");
+save(); state.gapMode = "show"; load();
+eq("storage keeps an even split", state.gapMode, "even");

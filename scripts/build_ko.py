@@ -40,6 +40,7 @@ def core_js():
         region(js, "  var MAX_AMOUNT", "\n\n"),
         region(js, "  function cur(){", "  /* ---------- persistence"),
         region(js, "  function totalIn(p){", "  /* ---------- rendering"),
+        region(js, "  function chooseGap(mode){", "  function render(){"),
         # Storage-side validators and the share codec. The Korean page needs the same
         # guarantees about untrusted input that the English one has, and a share link
         # is the one input a stranger controls.

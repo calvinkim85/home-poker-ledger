@@ -19,7 +19,7 @@ eq("something is unpaid", res.unpaid.length > 0, true);
 var text = settlementText(res, [], potIn, potOut, diff, false, adj, plan, null, 0, null);
 log("-- so the copied text must not claim it settles exactly --");
 eq("no 'settle exactly'", /settle exactly/.test(text), false);
-eq("says who is still unpaid", text.indexOf(res.unpaid[0].name + " (") >= 0 && /still cannot be paid in full/.test(text), true);
+eq("says who is still unpaid", text.indexOf(res.unpaid[0].name + " is still owed $0.50") >= 0, true);
 
 log("-- a top split that does cover everything still says so --");
 state.roundTo = 0;

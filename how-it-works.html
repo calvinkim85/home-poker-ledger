@@ -156,20 +156,24 @@ if(s&&(s.theme==="dark"||s.theme==="light"))document.documentElement.setAttribut
       which goes to the +$15 player. Three payments, four players, everyone square.</p>
 
     <h2>Step four: the count that doesn't reconcile</h2>
-    <p>When the chips don't match the buy-ins and you have already looked for the
-      missing entry, someone has to absorb the difference. Splitting it equally across
-      the table punishes people who lost money already. Charging whoever miscounted
-      assumes you know who that was, and you usually don't.</p>
-    <p>The optional <strong>&ldquo;Cover the gap from the top&rdquo;</strong> setting
-      puts it on the players who finished ahead, beginning with the biggest winner. They
-      are the ones with winnings to give up, and a dent in a good night costs less than
-      deepening somebody's loss.</p>
+    <p>Check for a missed rebuy or cash-out first. If the count still doesn't balance,
+      your table has four choices.</p>
+    <ul>
+      <li><strong>Show it and decide</strong> matches what can be paid and shows who
+        is still owed money or who still holds it. Routing payments through the banker
+        leaves the difference open too.</li>
+      <li><strong>The banker covers it</strong> assigns the full shortfall or surplus
+        to the player marked as banker.</li>
+      <li><strong>Split evenly between everyone</strong> shares the difference across
+        all players, including anyone who broke even. If $1 is split three ways,
+        the first seat takes 34 cents and the next two take 33 cents each.</li>
+      <li><strong>Cover it from the top</strong> reduces the biggest wins if the chips
+        exceed the buy-ins, or the biggest debts if the buy-ins exceed the chips.</li>
+    </ul>
 
-    <h3>The rule: nobody's placing changes</h3>
-    <p>This is the constraint that makes the option worth using rather than doing it by
-      hand, and it is the whole reason the arithmetic is not obvious. <strong>Whoever
-      finished first still finishes first. Second is still second.</strong> Only the
-      amounts move.</p>
+    <h3>How covering from the top preserves the order</h3>
+    <p>The aim is to cover the difference without changing anyone's placing.
+      <strong>Whoever finished first still finishes first. Second is still second.</strong></p>
     <p>That is harder than it sounds. Take the obvious approach &mdash; put the whole gap
       on the biggest winner &mdash; and if the top two finished close together, the
       leader drops below second place. You have not settled the night; you have rewritten
@@ -206,14 +210,11 @@ if(s&&(s.theme==="dark"||s.theme==="light"))document.documentElement.setAttribut
       whole rule exists to prevent. The cheapest possible violation of the constraint,
       and the easiest to miss.</p>
 
-    <h3>When the gap outruns the winnings</h3>
-    <p>If the shortfall is larger than everything the winners collectively won, no group
-      can absorb it and stay ranked. The calculator then spreads it across everyone,
-      zeroing out anyone who cannot cover their share and re-dividing what is left among
-      the rest.</p>
-    <p>This is only reachable on a badly wrong count &mdash; if you get here, the real
-      answer is that a buy-in went unrecorded, and it is worth another look before
-      accepting the result.</p>
+    <h3>When no group can cover equal shares</h3>
+    <p>If no group can split the shortfall equally and stay ranked, the calculator
+      divides it among all the winners. Anyone who cannot cover their share gives up
+      only what they won. The other winners split the rest. In this case several
+      winners can end up tied at zero.</p>
 
     <h3>Which side pays depends on which way the count is wrong</h3>
     <p>Everything above describes the commoner case: <strong>more chips on the table
@@ -225,12 +226,6 @@ if(s&&(s.theme==="dark"||s.theme==="light"))document.documentElement.setAttribut
       claiming, so the <strong>biggest loser's debt comes down first</strong>, then the
       two biggest, and so on &mdash; under the identical constraint that nobody's placing
       changes.</p>
-
-    <h3>Leave it off if you can find the error</h3>
-    <p>The option is off by default, deliberately. A gap almost always means a rebuy
-      nobody wrote down, and finding it is strictly better than distributing it: the
-      books balance honestly and nobody gives up anything they won. Turn this on once you
-      have genuinely looked and the money is still missing.</p>
 
     <h2>Cashing out a player who leaves early</h2>
     <p>A player who leaves at 11pm is one of the two commonest reasons a count will not

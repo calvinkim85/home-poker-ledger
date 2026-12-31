@@ -821,6 +821,9 @@
     border:1.5px solid var(--card-edge);
     background:var(--card-sunk);
   }
+  .gap-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .gap-actions .btn{ flex:1 1 180px; min-height:44px; font:inherit; text-transform:none; letter-spacing:normal; padding:8px; }
+  #bankerChoice{ width:100%; min-width:0; min-height:44px; font-size:16px; margin-top:6px; }
   .banner.ok{ border-color:var(--win); background:var(--ok-bg); }
   .banner.warn{ border-color:var(--alert); background:var(--alert-bg); }
   .banner b{ font-family:var(--mono); font-variant-numeric:tabular-nums; }
@@ -1069,18 +1072,17 @@
                 aria-label="차이를 어떻게 처리하는지 설명">?</button>
       </div>
       <select id="gapMode"></select>
-      <span class="hint" id="gapHint">차이를 보여 주고 자리에서 정합니다.</span>
+      <span class="hint" id="gapHint">지금 보낼 수 있는 금액과 남는 차이를 보여 줍니다.</span>
 
       <div class="tip" id="gapTip" role="tooltip" hidden>
         <b>어떻게 되나요</b>
-        <p>칩 합계가 바이인과 맞지 않으면 주인 없는 돈이 생깁니다. 답은 셋이고, 누가 현금을
-          들고 있었는지에 따라 달라집니다.</p>
-        <p><strong>그대로 보기</strong>는 아무것도 정산하지 않고 차이만 보여 줍니다. 차이가 크면 대개
-          진짜 기록 실수라서, 떠안을 게 아니라 찾아야 합니다.</p>
-        <p><strong>뱅커가 부담</strong>은 대부분의 주최자가 하는 방식이고, 뱅커로 지정된 자리가 있어야
-          합니다. 한 사람이 밤새 현금을 들고 있었다면 차이도 그 사람 몫입니다.</p>
-        <p><strong>딴 사람들이 부담</strong>은 뱅커가 없는 판을 위한 것입니다. 차이가 딴 사람들 쪽에,
-          가장 많이 딴 사람부터 얹힙니다.</p>
+        <p><strong>그대로 보기</strong>는 지금 보낼 수 있는 금액과 아직 받을 돈이나
+          가지고 있는 돈이 누구에게 얼마씩 남는지 보여 줍니다.</p>
+        <p><strong>뱅커가 부담</strong>을 고르면 뱅커가 부족한 돈을 내거나 남는 돈을 가져갑니다.
+          송금만 뱅커를 통하는 경우에는 차이가 그대로 남습니다.</p>
+        <p><strong>모두 똑같이 나누기</strong>는 차이를 전원이 나눕니다.
+          나누고 남은 금액은 앞자리부터 1원이나 1센트씩 반영합니다.</p>
+        <p><strong>딴 사람들이 부담</strong>은 칩이 더 많을 때 가장 많이 딴 사람부터 부담합니다.</p>
         <p>혼자 크게 이긴 사람이 있으면 그 사람이 다 감당합니다. 1등을 내줄 만큼은 아니니까요.</p>
         <p>1, 2등이 비슷하면 한 명이 다 떠안을 때 순위가 뒤집힙니다. 그래서 나눕니다.
           둘이면 반씩, 셋이면 3분의 1씩.</p>
@@ -1196,7 +1198,7 @@ var CURRENCIES = {
   /* What happens to a count that will not reconcile, and how the payments are routed.
      Both were booleans once; both turned out to have a third answer the moment the
      table had a banker, which is why they are named modes rather than flags. */
-  var GAP_MODES = ["show", "top", "banker"];
+  var GAP_MODES = ["show", "top", "banker", "even"];
   var PAY_MODES = ["fewest", "banker"];
   
 var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
@@ -1322,6 +1324,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
   }
   function seatName(p, i){ return p.name || "Player " + (i + 1); }
   function setBanker(idx){
+    state.askBanker = false;
     state.players.forEach(function(p, i){
       p.banker = (i === idx);
       /* the banker has no "owes the bank" field, so a leftover figure would sit in
@@ -1501,6 +1504,30 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     return { transfers:transfers, unpaid:unpaid, unowed:unowed };
   }
 
+  /* Only matched cash passes through the banker. Match by seat, since names can repeat. */
+  function settleOpen(entries, bankerIdx){
+    if(bankerIdx < 0) return settleNets(entries);
+    var matched = entries.map(function(e, i){ return { name:i, net:e.net }; });
+    var res = settleNets(matched);
+    res.unpaid.concat(res.unowed).forEach(function(open){
+      var seat = matched[open.name];
+      seat.net -= Math.sign(seat.net) * open.amt;
+      open.name = entries[open.name].name;
+    });
+    matched.forEach(function(e, i){ e.name = entries[i].name; });
+    res.transfers = settleViaBanker(matched, bankerIdx).transfers;
+    return res;
+  }
+
+  /* Divide integer minor units across seats only, before adding rounded change. */
+  function splitEvenly(entries, diff){
+    var share = Math.floor(Math.abs(diff) / entries.length);
+    var extra = Math.abs(diff) % entries.length;
+    return entries.map(function(e, i){
+      return { name:e.name, net:e.net - Math.sign(diff) * (share + (i < extra ? 1 : 0)) };
+    });
+  }
+
   /* Everyone settles once, with the banker. Never fewer payments than the greedy
      match - it is exactly n-1 - and that is not the point: the point is that no
      player has to chase another player, which is the objection people actually
@@ -1593,6 +1620,70 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     var names = arr.map(function(x){ return x.name + " (" + fmt(x.amt) + ")"; });
     if(names.length === 1) return names[0];
     return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+  }
+
+  function openLine(res, diff){
+    var left = res.unpaid.length ? res.unpaid : res.unowed;
+    if(!left.length) return "";
+    return "Count is " + (diff > 0 ? "over" : "short") + " by " + fmt(Math.abs(diff)) + ". " +
+      left.map(function(e){
+        return e.name + (res.unpaid.length ? " is still owed " : " still holds ") + fmt(e.amt) + ".";
+      }).join(" ");
+  }
+
+
+  function chooseGap(mode){
+    var picker = document.getElementById("gapMode");
+    if(mode === "banker" && bankerIndex(state.players) < 0){
+      picker.value = state.gapMode;
+      state.askBanker = true;
+      askBanker(resultEl.querySelector(".gap-actions") || document.getElementById("gapHint"));
+      document.getElementById("bankerChoice").focus();
+      return;
+    }
+    state.askBanker = false;
+    state.gapMode = picker.value = mode;
+    document.getElementById("gapHint").textContent = GAP_HINT[mode];
+    save();
+    if(!resultEl.hidden) calculate();
+  }
+
+  function askBanker(parent){
+    var old = document.getElementById("bankerChoice");
+    if(old) old.remove();
+    var select = el("select");
+    select.id = "bankerChoice";
+    select.setAttribute("aria-label", BANKER_QUESTION);
+    var prompt = el("option", null, BANKER_QUESTION);
+    prompt.disabled = prompt.selected = true;
+    select.appendChild(prompt);
+    state.players.forEach(function(p, i){
+      var option = el("option", null, (i + 1) + " · " + p.name);
+      option.value = i;
+      select.appendChild(option);
+    });
+    select.addEventListener("change", function(){
+      if(!validAmounts()) return;
+      setBanker(Number(select.value));
+      state.gapMode = "banker";
+      save();
+      render();
+      calculate();
+    });
+    parent.appendChild(select);
+  }
+
+  function gapActions(banner){
+    var actions = el("div", "gap-actions");
+    ["banker", "top", "even"].forEach(function(mode){
+      var button = el("button", "btn", GAP_LABEL[mode]);
+      button.type = "button";
+      button.setAttribute("data-mode", mode);
+      button.addEventListener("click", function(){ chooseGap(mode); });
+      actions.appendChild(button);
+    });
+    if(state.askBanker && bankerIndex(state.players) < 0) askBanker(actions);
+    banner.appendChild(actions);
   }
 
 
@@ -1757,11 +1848,13 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     CNY:"중국 위안", JPY:"일본 엔", KRW:"한국 원"
   };
   function curName(){ return KO_CURRENCY_NAME[state.currency] || cur().name; }
-  var GAP_LABEL = { show:"그대로 보기", top:"딴 사람들이 부담", banker:"뱅커가 부담" };
+  var BANKER_QUESTION = "누가 뱅커였나요?";
+  var GAP_LABEL = { show:"그대로 보기", top:"딴 사람들이 부담", banker:"뱅커가 부담", even:"모두 똑같이 나누기" };
   var GAP_HINT = {
-    show: "차이를 보여 주고 자리에서 정합니다.",
-    top: "딴 사람들 쪽에 얹습니다. 등수는 바뀌지 않습니다.",
-    banker: "차이를 전부 뱅커가 떠안습니다. 대부분의 주최자가 이렇게 합니다."
+    show: "지금 보낼 수 있는 금액과 남는 차이를 보여 줍니다.",
+    even: "차이를 전원이 나누고 나머지는 앞자리부터 한 단위씩 반영합니다.",
+    top: "가장 많이 딴 사람의 수익이나 가장 많이 잃은 사람의 빚부터 줄입니다.",
+    banker: "뱅커가 부족한 돈을 내거나 남는 돈을 가져갑니다."
   };
   var PAY_LABEL = { fewest:"최소 횟수", banker:"뱅커를 통해" };
 
@@ -1821,6 +1914,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
       state.payVia = readPayVia(s.payVia);
       state.roundTo = readRound(s.roundTo, state.currency);
       state.roundDest = readDest(s.roundDest);
+      state.askBanker = state.gapMode === "banker" && bankerIndex(state.players) < 0;
       dropModesWithoutBanker();
       return true;
     }catch(e){ return false; }
@@ -2042,10 +2136,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     }
     var gs = $("gapMode"), ps = $("payVia");
     gs.textContent = ""; ps.textContent = "";
-    /* 뱅커가 없으면 "뱅커가 부담"은 고를 수 없어야 한다. 아무 일도 안 하는 선택지는
-       없는 선택지보다 나쁘다. */
     GAP_MODES.forEach(function(m){
-      if(m === "banker" && !hasBanker) return;
       var o = document.createElement("option");
       o.value = m; o.textContent = GAP_LABEL[m];
       gs.appendChild(o);
@@ -2064,6 +2155,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     gs.value = state.gapMode;
     ps.value = state.payVia;
     $("gapHint").textContent = GAP_HINT[state.gapMode];
+    if(state.askBanker) askBanker($("gapHint"));
   }
 
   /* 뱅커가 현금을 들고 있을 때 지금 금고에 얼마가 있어야 하는지. 한 시간에 한 번
@@ -2094,15 +2186,25 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     tally();
   }
 
+  function koOpenLine(res, diff){
+    var left = res.unpaid.length ? res.unpaid : res.unowed;
+    if(!left.length) return "";
+    return "칩이 " + fmt(Math.abs(diff)) + (diff > 0 ? " 더 많습니다. " : " 모자랍니다. ") +
+      left.map(function(e){
+        return e.name + (res.unpaid.length ? "님이 더 받을 돈은 " : "님이 보관 중인 돈은 ") + fmt(e.amt) + "입니다.";
+      }).join(" ");
+  }
+
   function summaryText(res, rows, potIn, potOut, diff, adjHead, plan,
-                       bankerLabel, bankerGap, owing){
+                       bankerLabel, bankerGap, owing, gapOwner){
+    var open = koOpenLine(res, diff);
     var lines = ["포커 정산", curName() + " (" + state.currency + ") 기준", ""];
     if(res.transfers.length){
       res.transfers.forEach(function(t){
         lines.push(t.from + " → " + t.to + "  " + fmt(t.cents));
       });
     }else{
-      lines.push(diff ? "송금 내역이 없습니다. 아래 차이를 확인해 주세요." : "보낼 돈이 없습니다 — 모두 본전입니다.");
+      lines.push(diff ? (open ? "지금은 보낼 수 있는 돈이 없습니다." : "차이를 반영하면 보낼 돈이 없습니다.") : "보낼 돈이 없습니다 — 모두 본전입니다.");
     }
     lines.push("", "플레이어별 손익:");
     rows.forEach(function(r){
@@ -2115,7 +2217,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     }
     if(bankerGap){
       /* 한 줄이다. push(a, b)는 두 줄이 되고, 영어판에서 똑같이 한 번 틀렸다. */
-      lines.push((bankerLabel || "뱅커") + "님이 " + (bankerGap > 0
+      lines.push((gapOwner || bankerLabel || "뱅커") + "님이 " + (bankerGap > 0
         ? "차이 " + fmt(bankerGap) + "을 부담합니다."
         : "남은 " + fmt(-bankerGap) + "을 가져갑니다."));
     }
@@ -2129,12 +2231,12 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     }
     lines.push("", "총 바이인 " + fmt(potIn) + " / 총 최종 칩 " + fmt(potOut));
     if(diff !== 0){
-      lines.push("주의: 칩이 " + fmt(Math.abs(diff)) + (diff < 0 ? " 모자랍니다." : " 더 많습니다."));
+      lines.push(open || "칩이 " + fmt(Math.abs(diff)) + (diff < 0 ? " 모자랍니다." : " 더 많습니다."));
+      if(state.gapMode === "even") lines.push("차이를 모두 똑같이 나눴습니다. 나머지는 앞자리부터 반영했습니다.");
+      if(state.gapMode === "top") lines.push("가장 많이 딴 사람이나 잃은 사람부터 차이를 반영했습니다.");
     }
-    if(res.unpaid.length) lines.push(koList(res.unpaid) + " 받을 돈이 남았습니다.");
-    if(res.unowed.length) lines.push(koList(res.unowed) + " 낼 돈이 남았습니다.");
     var now = new Date(), pad = function(n){ return (n < 10 ? "0" : "") + n; };
-    lines.push("", "정산일 " + now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" +
+    lines.push("", (open ? "계산일 " : "정산일 ") + now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" +
       pad(now.getDate()) + " · homepokerledger.com/ko");
     return lines.join("\n");
   }
@@ -2176,7 +2278,10 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
 
     var bIdx = bankerIndex(players);
     var adj = { entries: raw, taken: {}, side: null };
-    if(diff !== 0 && state.gapMode === "top"){
+    var even = diff !== 0 && state.gapMode === "even";
+    if(even){
+      adj.entries = splitEvenly(raw, diff);
+    }else if(diff !== 0 && state.gapMode === "top"){
       adj = absorbGap(raw, diff);
     }else if(diff !== 0 && state.gapMode === "banker" && bIdx >= 0){
       adj = { entries: gapToBanker(raw, bIdx, diff), taken: {}, side: null };
@@ -2188,9 +2293,10 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
       entries = entries.concat([{ name: roundDestName(), net: plan.left }]);
     }
     var viaBanker = state.payVia === "banker" && bIdx >= 0;
-    var res = viaBanker ? settleViaBanker(entries, bIdx) : settleNets(entries);
+    var res = diff && state.gapMode === "show" ? settleOpen(entries, viaBanker ? bIdx : -1)
+      : viaBanker ? settleViaBanker(entries, bIdx) : settleNets(entries);
     var totals = settlementTotals(entries, res, bIdx);
-    var adjHead = adjustedColumn(adj, gapOnBanker || res.carried);
+    var adjHead = adjustedColumn(adj, even || gapOnBanker || res.carried);
 
     var rows = players.map(function(p, i){
       return { name: nameOf(p, i), inn: totalIn(p), out: plan.paid[i],
@@ -2208,11 +2314,8 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
         "총 바이인과 총 최종 칩이 모두 " + fmt(potIn) + "입니다."));
     }else{
       banner.appendChild(el("span", "head", diff < 0 ? "칩이 모자랍니다" : "칩이 더 많습니다"));
-      banner.appendChild(document.createTextNode(
-        "바이인 " + fmt(potIn) + ", 최종 칩 " + fmt(potOut) + " — " +
-        fmt(Math.abs(diff)) + " 차이입니다. " +
-        (diff < 0 ? "누군가의 최종 칩을 덜 셌을 수 있습니다."
-                  : "적지 않은 바이인이 있을 가능성이 큽니다.")));
+      var leftover = koOpenLine(res, diff);
+      if(!leftover) banner.appendChild(el("div", null, fmt(Math.abs(diff)) + " 차이입니다."));
       if(adj.side){
         var who = Object.keys(adj.taken).map(function(k){
           return { name: raw[k].name, amt: adj.taken[k] };
@@ -2232,14 +2335,14 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
           (diff > 0 ? "차이 " + fmt(diff) + "을 부담합니다."
                     : "남은 " + fmt(-diff) + "을 가져갑니다.");
         banner.appendChild(bl);
-      }else if(state.payVia === "banker" && bIdx >= 0 && res.carried){
-        /* 배정하지 않아도, 전부 뱅커를 거치면 뱅커가 그대로 떠안는다. 말해 준다. */
-        var cl = el("div");
-        cl.style.marginTop = "8px";
-        cl.textContent = raw[bIdx].name + "님이 모든 돈을 거치므로 차이 " +
-          fmt(Math.abs(res.carried)) +
-          (res.carried > 0 ? "을 그대로 떠안게 됩니다." : "을 그대로 가져가게 됩니다.");
-        banner.appendChild(cl);
+      }else if(even){
+        banner.appendChild(el("div", null, GAP_HINT.even));
+      }else if(res.carried){
+        banner.appendChild(el("div", null, raw[bIdx].name + "님이 남은 차이 " + fmt(res.carried) + "을 부담합니다."));
+      }
+      if(leftover){
+        banner.appendChild(el("div", null, leftover));
+        gapActions(banner);
       }
     }
     resultEl.appendChild(banner);
@@ -2266,16 +2369,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
       });
       resultEl.appendChild(list);
     }else{
-      resultEl.appendChild(el("p", null, diff ? "송금 내역이 없습니다. 위 차이를 확인해 주세요." : "보낼 돈이 없습니다. 모두 본전입니다."));
-    }
-
-    if(res.unpaid && res.unpaid.length){
-      resultEl.appendChild(el("p", "ko-note",
-        koList(res.unpaid) + " 받을 돈이 남았지만 낼 사람이 없습니다. 칩 계산을 다시 확인해 주세요."));
-    }
-    if(res.unowed && res.unowed.length){
-      resultEl.appendChild(el("p", "ko-note",
-        koList(res.unowed) + " 낼 돈이 남았지만 받을 사람이 없습니다. 칩 계산을 다시 확인해 주세요."));
+      resultEl.appendChild(el("p", null, diff ? (leftover ? "지금은 보낼 수 있는 돈이 없습니다." : "차이를 반영하면 보낼 돈이 없습니다.") : "보낼 돈이 없습니다. 모두 본전입니다."));
     }
 
     var owing = bIdx >= 0 ? creditors(players) : [];
@@ -2304,7 +2398,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
       if(adjHead) nd.style.opacity = ".55";
       tr.appendChild(nd);
       if(adjHead){
-        var ad = el("td", null, fmtSigned(r.adjNet) + (r.cut ? "  (-" + fmt(r.cut) + ")" : ""));
+        var ad = el("td", null, fmtSigned(r.adjNet) + (r.cut ? "  (" + fmtSigned(r.adjNet - r.net) + ")" : ""));
         ad.style.color = r.adjNet > 0 ? "var(--win)" : r.adjNet < 0 ? "var(--loss)" : "var(--flat)";
         if(r.cut) ad.style.fontWeight = "600";
         tr.appendChild(ad);
@@ -2339,10 +2433,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     copy.addEventListener("click", function(){
       var text = summaryText(res, rows, potIn, potOut, diff, adjHead, plan,
         viaBanker ? entries[bIdx].name : null,
-        /* 차이를 뱅커에게 배정했으면 이미 순손익에 반영돼 carried는 0이다. 배정하지
-           않았는데 전부 뱅커를 거치면, 돈을 들고 있다는 이유만으로 그대로 떠안는다.
-           이 값이 존재하는 이유가 바로 그 조용한 경우를 막기 위해서다. */
-        gapOnBanker ? diff : (viaBanker ? res.carried : 0), owing);
+        gapOnBanker ? diff : res.carried, owing, gapOnBanker ? entries[bIdx].name : null);
       var back = function(){ copy.textContent = "정산 내역 복사"; };
       if(navigator.clipboard && navigator.clipboard.writeText){
         navigator.clipboard.writeText(text).then(function(){
@@ -2444,9 +2535,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     save(); hideResult();
   });
   $("gapMode").addEventListener("change", function(){
-    state.gapMode = readGapMode($("gapMode").value, false);
-    $("gapHint").textContent = GAP_HINT[state.gapMode];
-    save(); hideResult();
+    chooseGap(readGapMode($("gapMode").value, false));
   });
   $("payVia").addEventListener("change", function(){
     state.payVia = readPayVia($("payVia").value);
@@ -2499,6 +2588,7 @@ var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
     state.roundTo = shared.roundTo;
     state.roundDest = shared.roundDest;
     state.players = shared.players.map(koNames);
+    state.askBanker = state.gapMode === "banker" && bankerIndex(state.players) < 0;
     dropModesWithoutBanker();
     viewingShared = true;
   }else if(!load()){

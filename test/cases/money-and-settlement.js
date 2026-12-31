@@ -527,3 +527,31 @@ eq("and is identical to the player who paid cash", netOf(paidLoser), netOf(credi
 /* A winner who bought in on credit is owed less, not more - the debt is already netted. */
 var creditWinner = C("Cara", [2000], 3000, 2000);
 eq("a credit winner's net is their winnings, debt already deducted", netOf(creditWinner), 1000);
+
+log("-- only unmatched cash stays open on either route --");
+state.currency = "USD";
+var openSeats = [E("A", 700), E("B", -500), E("C", 100)];
+var openDirect = settleNets(openSeats);
+var overText = settlementText(openDirect, [], 3000, 3300, 300, false, null);
+eq("copy names each unpaid seat", overText.indexOf("A is still owed $2.00") >= 0 &&
+   overText.indexOf("C is still owed $1.00") >= 0, true);
+var held = settleNets([E("A", 500), E("B", -700)]);
+eq("copy names the holder of unmatched cash",
+   settlementText(held, [], 2000, 1800, -200, false, null).indexOf("B still holds $2.00") >= 0, true);
+eq("even is a supported gap mode", GAP_MODES.indexOf("even") >= 0, true);
+var viaOpen = settleOpen(openSeats, 2);
+eq("routing alone never funds the extra $3", viaOpen.unpaid, openDirect.unpaid);
+eq("only matched amounts pass through the banker", viaOpen.transfers,
+   [{from:"C",to:"A",cents:500},{from:"B",to:"C",cents:500}]);
+eq("no opposite side, no money moves", settleOpen([E("A",-1),E("B",-2)], 0).transfers, []);
+eq("same holder on both routes", settleOpen([E("A",500),E("B",-700)], 0).unowed, held.unowed);
+[1,-1].forEach(function(sign){
+  var original = [E("A",5*sign),E("B",0),E("C",0)];
+  eq("odd units in seat order, sign " + sign, splitEvenly(original,5*sign),
+     [E("A",3*sign), E("B",-2*sign), E("C",-sign)]);
+  eq("raw net survives", original[0].net, 5*sign);
+});
+eq("an open count is not stamped as settled", /Settled \d/.test(overText), false);
+eq("banker cover names the seat on direct payments",
+   settlementText(settleNets(gapToBanker(openSeats,2,300)), [], 3000, 3300, 300, true, null,
+     null, null, 300, [], "C").indexOf("C covers") >= 0, true);

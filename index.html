@@ -826,6 +826,9 @@
     border:1.5px solid var(--card-edge);
     background:var(--card-sunk);
   }
+  .gap-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .gap-actions .btn{ flex:1 1 180px; min-height:44px; font:inherit; text-transform:none; letter-spacing:normal; padding:8px; }
+  #bankerChoice{ width:100%; min-width:0; min-height:44px; font-size:16px; margin-top:6px; }
   .banner.ok{ border-color:var(--win); background:var(--ok-bg); }
   .banner.warn{ border-color:var(--alert); background:var(--alert-bg); }
   .banner b{ font-family:var(--mono); font-variant-numeric:tabular-nums; }
@@ -1004,19 +1007,17 @@
                 aria-label="How covering the gap works">?</button>
       </div>
       <select id="gapMode"></select>
-      <span class="hint" id="gapHint">Show the difference and decide at the table.</span>
+      <span class="hint" id="gapHint">Show what can be paid now and what stays open.</span>
 
       <div class="tip" id="absorbTip" role="tooltip" hidden>
         <b>How it works</b>
-        <p>A chip count that doesn't match the buy-ins leaves money belonging to nobody.
-          There are three answers, and which is right depends on who held the cash.</p>
-        <p><b>Show it and decide</b> settles nothing and leaves the difference on screen
-          &mdash; often the right call, since a large gap is usually a real bookkeeping
-          mistake worth finding rather than a rounding error worth absorbing.</p>
-        <p><b>The banker covers it</b> is what most hosts do, and it needs a seat marked
-          as the banker. If one person took the cash all night, the difference is theirs.</p>
-        <p><b>Cover it from the top</b> is for games with nobody banking: the difference
-          lands on the players who finished ahead, starting at the top.</p>
+        <p><b>Show it and decide</b> lists the payments you can make now and who is
+          still owed money or still holds it. Check for missed entries before choosing.</p>
+        <p><b>The banker covers it</b> assigns the difference to the person who held
+          the cash. Routing payments through them alone leaves the difference open.</p>
+        <p><b>Split evenly between everyone</b> divides the difference among all seats.
+          Any spare cents or whole units go to the first seats in order.</p>
+        <p><b>Cover it from the top</b> reduces the biggest wins first when the table is over.</p>
         <p>One runaway winner covers it alone &mdash; they're far enough clear that paying
           it doesn't cost them first place.</p>
         <p>When the leaders finish close together, letting one of them absorb it all would
@@ -1129,13 +1130,11 @@
 
       <h2>When the count won't reconcile</h2>
 
-      <p>Once you have looked and the gap is still there, someone has to eat it, and the
-        fairest answer is not obvious. Splitting it equally across everyone punishes the
-        players who lost money already. Making the person who miscounted pay assumes you know
-        who that was.</p>
+      <p>Start with <strong>Show it and decide</strong>. The ledger matches what it can and
+        names anyone still owed money or holding extra cash. Check the entries. If the gap
+        remains, the banker can take it or everyone can split it evenly.</p>
 
-      <p>The approach this tool offers &mdash; the <strong>Cover the gap from the top</strong>
-        option &mdash; puts it on the players who finished ahead, starting with the biggest
+      <p>The <strong>Cover it from the top</strong> option puts it on the players who finished ahead, starting with the biggest
         winner. The reasoning is simple: they are the ones with winnings to give up, and a
         small dent in a good night hurts less than deepening someone's loss.</p>
 
@@ -1366,7 +1365,7 @@
   /* What happens to a count that will not reconcile, and how the payments are routed.
      Both were booleans once; both turned out to have a third answer the moment the
      table had a banker, which is why they are named modes rather than flags. */
-  var GAP_MODES = ["show", "top", "banker"];
+  var GAP_MODES = ["show", "top", "banker", "even"];
   var PAY_MODES = ["fewest", "banker"];
   var CURRENCY_ORDER = ["USD","EUR","GBP","SGD","CNY","JPY","KRW"];
 
@@ -1626,6 +1625,7 @@
       var loaded = readPlayers(s.players);
       if(!loaded) return false;
       state.players = loaded;
+      state.askBanker = state.gapMode === "banker" && bankerIndex(state.players) < 0;
       dropModesWithoutBanker();
       return true;
     }catch(e){ return false; }
@@ -1675,22 +1675,20 @@
     roundDestField.hidden = state.roundTo === 0;
   }
 
-  /* Both option lists change wording with the banker: "the banker covers it" is not
-     an option you can offer when nobody has been marked, and an option that silently
-     does nothing is worse than one that is not there. */
+  var BANKER_QUESTION = "Who banked?";
   var GAP_LABEL = { show:"Show it and decide", top:"Cover it from the top",
-                    banker:"The banker covers it" };
+                    banker:"The banker covers it", even:"Split evenly among all" };
   var GAP_HINT = {
-    show: "Show the difference and decide at the table.",
-    top: "Lands the difference on whoever finished ahead, without changing anyone's place.",
-    banker: "The whole difference lands on the banker, which is what most hosts do."
+    show: "Show what can be paid now and what stays open.",
+    even: "All players share the difference. Odd units go to the first seats in order.",
+    top: "Reduce the biggest wins or debts first.",
+    banker: "The banker covers extra chips or keeps the surplus cash."
   };
   var PAY_LABEL = { fewest:"Fewest transfers", banker:"Through the banker" };
   function buildModePickers(){
     var hasBanker = bankerIndex(state.players) >= 0;
     gapSel.textContent = "";
     GAP_MODES.forEach(function(m){
-      if(m === "banker" && !hasBanker) return;
       var o = document.createElement("option");
       o.value = m; o.textContent = GAP_LABEL[m];
       gapSel.appendChild(o);
@@ -1706,6 +1704,7 @@
     gapSel.value = state.gapMode;
     payViaSel.value = state.payVia;
     gapHint.textContent = GAP_HINT[state.gapMode];
+    if(state.askBanker) askBanker(gapHint);
   }
 
   function applyCurrency(){
@@ -1826,6 +1825,7 @@
   }
   function seatName(p, i){ return p.name || "Player " + (i + 1); }
   function setBanker(idx){
+    state.askBanker = false;
     state.players.forEach(function(p, i){
       p.banker = (i === idx);
       /* the banker has no "owes the bank" field, so a leftover figure would sit in
@@ -2005,6 +2005,30 @@
     return { transfers:transfers, unpaid:unpaid, unowed:unowed };
   }
 
+  /* Only matched cash passes through the banker. Match by seat, since names can repeat. */
+  function settleOpen(entries, bankerIdx){
+    if(bankerIdx < 0) return settleNets(entries);
+    var matched = entries.map(function(e, i){ return { name:i, net:e.net }; });
+    var res = settleNets(matched);
+    res.unpaid.concat(res.unowed).forEach(function(open){
+      var seat = matched[open.name];
+      seat.net -= Math.sign(seat.net) * open.amt;
+      open.name = entries[open.name].name;
+    });
+    matched.forEach(function(e, i){ e.name = entries[i].name; });
+    res.transfers = settleViaBanker(matched, bankerIdx).transfers;
+    return res;
+  }
+
+  /* Divide integer minor units across seats only, before adding rounded change. */
+  function splitEvenly(entries, diff){
+    var share = Math.floor(Math.abs(diff) / entries.length);
+    var extra = Math.abs(diff) % entries.length;
+    return entries.map(function(e, i){
+      return { name:e.name, net:e.net - Math.sign(diff) * (share + (i < extra ? 1 : 0)) };
+    });
+  }
+
   /* Everyone settles once, with the banker. Never fewer payments than the greedy
      match - it is exactly n-1 - and that is not the point: the point is that no
      player has to chase another player, which is the objection people actually
@@ -2099,6 +2123,15 @@
     return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
   }
 
+  function openLine(res, diff){
+    var left = res.unpaid.length ? res.unpaid : res.unowed;
+    if(!left.length) return "";
+    return "Count is " + (diff > 0 ? "over" : "short") + " by " + fmt(Math.abs(diff)) + ". " +
+      left.map(function(e){
+        return e.name + (res.unpaid.length ? " is still owed " : " still holds ") + fmt(e.amt) + ".";
+      }).join(" ");
+  }
+
   /* ---------- rendering ---------- */
   function el(tag, cls, text){
     var n = document.createElement(tag);
@@ -2108,6 +2141,60 @@
     if(cls) n.className = cls;
     if(text != null) n.textContent = text;
     return n;
+  }
+
+  function chooseGap(mode){
+    var picker = document.getElementById("gapMode");
+    if(mode === "banker" && bankerIndex(state.players) < 0){
+      picker.value = state.gapMode;
+      state.askBanker = true;
+      askBanker(resultEl.querySelector(".gap-actions") || document.getElementById("gapHint"));
+      document.getElementById("bankerChoice").focus();
+      return;
+    }
+    state.askBanker = false;
+    state.gapMode = picker.value = mode;
+    document.getElementById("gapHint").textContent = GAP_HINT[mode];
+    save();
+    if(!resultEl.hidden) calculate();
+  }
+
+  function askBanker(parent){
+    var old = document.getElementById("bankerChoice");
+    if(old) old.remove();
+    var select = el("select");
+    select.id = "bankerChoice";
+    select.setAttribute("aria-label", BANKER_QUESTION);
+    var prompt = el("option", null, BANKER_QUESTION);
+    prompt.disabled = prompt.selected = true;
+    select.appendChild(prompt);
+    state.players.forEach(function(p, i){
+      var option = el("option", null, (i + 1) + " · " + p.name);
+      option.value = i;
+      select.appendChild(option);
+    });
+    select.addEventListener("change", function(){
+      if(!validAmounts()) return;
+      setBanker(Number(select.value));
+      state.gapMode = "banker";
+      save();
+      render();
+      calculate();
+    });
+    parent.appendChild(select);
+  }
+
+  function gapActions(banner){
+    var actions = el("div", "gap-actions");
+    ["banker", "top", "even"].forEach(function(mode){
+      var button = el("button", "btn", GAP_LABEL[mode]);
+      button.type = "button";
+      button.setAttribute("data-mode", mode);
+      button.addEventListener("click", function(){ chooseGap(mode); });
+      actions.appendChild(button);
+    });
+    if(state.askBanker && bankerIndex(state.players) < 0) askBanker(actions);
+    banner.appendChild(actions);
   }
 
   function render(){
@@ -2421,7 +2508,10 @@
 
     var bIdx = bankerIndex(players);
     var adj = { entries:raw, taken:{}, side:null };
-    if(diff !== 0 && state.gapMode === "top"){
+    var even = diff !== 0 && state.gapMode === "even";
+    if(even){
+      adj.entries = splitEvenly(raw, diff);
+    }else if(diff !== 0 && state.gapMode === "top"){
       adj = absorbGap(raw, diff);
     }else if(diff !== 0 && state.gapMode === "banker" && bIdx >= 0){
       adj = { entries:gapToBanker(raw, bIdx, diff), taken:{}, side:null };
@@ -2440,9 +2530,10 @@
        at the banker. A banker holding the cash is also the one who hands the leftover
        to whatever it was earmarked for, which falls out of this for free. */
     var viaBanker = state.payVia === "banker" && bIdx >= 0;
-    var res = viaBanker ? settleViaBanker(entries, bIdx) : settleNets(entries);
+    var res = diff && state.gapMode === "show" ? settleOpen(entries, viaBanker ? bIdx : -1)
+      : viaBanker ? settleViaBanker(entries, bIdx) : settleNets(entries);
     var totals = settlementTotals(entries, res, bIdx);
-    var adjHead = adjustedColumn(adj, gapOnBanker || res.carried);
+    var adjHead = adjustedColumn(adj, even || gapOnBanker || res.carried);
     var adjusted = adjHead !== null;
 
     resultEl.textContent = "";
@@ -2458,26 +2549,9 @@
       ));
     }else{
       banner.appendChild(el("span", "head", diff < 0 ? "Table is short" : "Table is over"));
-      var msg = el("div");
-      msg.appendChild(document.createTextNode("Bought in " + fmt(potIn) + ", cashed out " + fmt(potOut) + " — a difference of "));
-      var b = el("b", null, fmt(Math.abs(diff)));
-      msg.appendChild(b);
-      msg.appendChild(document.createTextNode(diff < 0
-        ? ". There is less on the table than went in, so chips are missing or a cash-out was under-counted."
-        : ". There are more chips than money in, so a buy-in probably was not recorded."));
-      banner.appendChild(msg);
-
+      var leftover = openLine(res, diff);
       var short = el("div");
-      short.style.marginTop = "8px";
-      /* Rounding moves part of a winner's chips into the change pot, so the top can
-         hold less than the gap it is asked to cover. When money is left over the
-         split did not settle everything, and saying it did would be the one false
-         sentence on the screen. */
-      var leftover = res.unpaid.length
-        ? "Even after every payment below, " + listNames(res.unpaid) + " still cannot be paid in full."
-        : res.unowed.length
-          ? "Even after every payment below, " + listNames(res.unowed) + " still " + verb(res.unowed.length, "owes", "owe") + " money with nobody to pay."
-          : "";
+      if(!leftover) banner.appendChild(el("div", null, "Count is off by " + fmt(Math.abs(diff)) + "."));
       if(absorbed){
         var who = Object.keys(adj.taken).map(function(k){
           return { name:raw[k].name, amt:adj.taken[k] };
@@ -2485,26 +2559,25 @@
         var outcome = res.carried
           ? ". " + entries[bIdx].name + " covers the remaining " + fmt(res.carried) + "."
           : leftover
-          ? ". Everyone finishes in the order they placed. " + leftover
+          ? "."
           : ", so the payments below settle exactly. Everyone finishes in the order they placed.";
         short.textContent = (adj.side === "winners"
           ? "Split from the top: " + listNames(who) + " gave up that much of the win"
           : "Split from the top: " + listNames(who) + " " + verb(who.length, "owes", "owe") + " that much less") + outcome;
-      }else if(leftover){
-        short.textContent = leftover;
+      }else if(even){
+        short.textContent = GAP_HINT.even;
       }else if(gapOnBanker){
         short.textContent = entries[bIdx].name + (diff > 0
           ? " covers the " + fmt(diff) + " the count is over, so the payments below settle exactly."
           : " keeps the " + fmt(-diff) + " the count is short, so the payments below settle exactly.");
-      }else if(viaBanker && res.carried){
-        /* Nobody assigned the gap, but everything routes through one person, so they
-           absorb it purely by holding the money. Saying so is the whole reason
-           settleViaBanker returns this number. */
-        short.textContent = entries[bIdx].name + " handles every payment, so they end up "
-          + (res.carried > 0 ? "absorbing " : "keeping ") + fmt(Math.abs(res.carried))
-          + " of the discrepancy without anyone deciding that.";
+      }else if(res.carried){
+        short.textContent = entries[bIdx].name + " covers the remaining " + fmt(res.carried) + ".";
       }
       if(short.textContent) banner.appendChild(short);
+      if(leftover){
+        banner.appendChild(el("div", null, leftover));
+        gapActions(banner);
+      }
     }
     resultEl.appendChild(banner);
 
@@ -2513,7 +2586,7 @@
       resultEl.appendChild(el("p", "none",
         potIn === 0 && potOut === 0
           ? "Nothing entered yet — add buy-ins and cash-outs, then calculate."
-          : diff ? "No transfers to show. Check the discrepancy above."
+          : diff ? (leftover ? "No payments can be made yet." : "No payments needed after adjustment.")
           : "Nobody owes anybody. Everyone finished level."));
     }else{
       var ol = el("ol", "transfers");
@@ -2561,7 +2634,7 @@
       if(adjusted) td.style.opacity = ".55";
       tr.appendChild(td);
       if(adjusted){
-        var ad = el("td", null, fmtSigned(r.adjNet) + (r.cut ? "  (-" + fmt(r.cut) + ")" : ""));
+        var ad = el("td", null, fmtSigned(r.adjNet) + (r.cut ? "  (" + fmtSigned(r.adjNet - r.net) + ")" : ""));
         ad.style.color = r.adjNet > 0 ? "var(--win)" : r.adjNet < 0 ? "var(--loss)" : "var(--flat)";
         if(r.cut) ad.style.fontWeight = "600";
         tr.appendChild(ad);
@@ -2601,12 +2674,8 @@
     copy.addEventListener("click", function(){
       var text = settlementText(res, rows, potIn, potOut, diff, adjusted, adj, plan,
         viaBanker ? entries[bIdx].name : null,
-        /* When the gap was assigned the banker's net already carries it, so `carried`
-           is zero. When it was NOT assigned and everything still routes through them,
-           they absorb it anyway just by being the one holding the money — which is
-           exactly the silent case this value exists to prevent. */
-        gapOnBanker ? diff : (viaBanker ? res.carried : 0),
-        bIdx >= 0 ? creditors(players) : []);
+        gapOnBanker ? diff : res.carried,
+        bIdx >= 0 ? creditors(players) : [], gapOnBanker ? entries[bIdx].name : null);
       var done = function(){
         copy.textContent = "Copied";
         setTimeout(function(){ copy.textContent = "Copy settlement"; }, 1600);
@@ -2647,14 +2716,15 @@
   }
 
   function settlementText(res, rows, potIn, potOut, diff, adjusted, adj, plan,
-                          bankerLabel, bankerGap, stillOwed){
+                          bankerLabel, bankerGap, stillOwed, gapOwner){
+    var open = openLine(res, diff);
     var lines = ["POKER SETTLEMENT", "All amounts in " + state.currency + " (" + cur().name + ")", ""];
     if(res.transfers.length){
       res.transfers.forEach(function(t){
         lines.push(t.from + " pays " + t.to + " " + fmt(t.cents));
       });
     }else{
-      lines.push(diff ? "No transfers to show. Check the discrepancy below." : "No payments needed — everyone finished level.");
+      lines.push(diff ? (open ? "No payments can be made yet." : "No payments needed after adjustment.") : "No payments needed — everyone finished level.");
     }
     lines.push("", "Net by player:");
     rows.forEach(function(r){
@@ -2670,7 +2740,7 @@
     if(res.carried && adj && adj.side){
       lines.push(bankerLabel + " covers the remaining " + fmt(res.carried) + ".");
     }else if(bankerGap){
-      lines.push((bankerLabel || "The banker") + (bankerGap > 0
+      lines.push((gapOwner || bankerLabel || "The banker") + (bankerGap > 0
         ? " covers the " + fmt(bankerGap) + " the count is over."
         : " keeps the " + fmt(-bankerGap) + " the count is short."));
     }
@@ -2684,15 +2754,12 @@
     }
     lines.push("", "Total in " + fmt(potIn) + " / total out " + fmt(potOut));
     if(diff !== 0){
-      lines.push("WARNING: table is " + (diff < 0 ? "short" : "over") + " by " + fmt(Math.abs(diff)));
+      if(open) lines.push(open);
+      else lines.push("WARNING: table is " + (diff < 0 ? "short" : "over") + " by " + fmt(Math.abs(diff)));
+      if(state.gapMode === "even") lines.push("The difference was split evenly among all players in seat order.");
       if(adj && adj.side){
-        var short = res.unpaid.length ? listNames(res.unpaid) + " still cannot be paid in full."
-          : res.unowed.length ? listNames(res.unowed) + " still " + verb(res.unowed.length, "owes", "owe") + " money with nobody to pay."
-          : "";
-        lines.push(res.carried
+        lines.push(res.carried || open
           ? "The top " + adj.side + " covered only part of the gap."
-          : short
-          ? "The gap was split between the top " + adj.side + ", but not all of it could be covered: " + short
           : "The gap was split between the top " + adj.side + ", so the payments above settle exactly.");
       }
     }
@@ -2709,7 +2776,7 @@
        previous day and contradict every phone in the room. ISO order rather than a
        locale format, because 03/04 is two different days depending on the reader. */
     var now = new Date(), pad = function(n){ return (n < 10 ? "0" : "") + n; };
-    lines.push("", "Settled " + now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" +
+    lines.push("", (open ? "Calculated " : "Settled ") + now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" +
       pad(now.getDate()) + " with homepokerledger.com");
     return lines.join("\n");
   }
@@ -2774,10 +2841,7 @@
   });
 
   gapSel.addEventListener("change", function(){
-    state.gapMode = readGapMode(gapSel.value, false);
-    gapHint.textContent = GAP_HINT[state.gapMode];
-    hideResult();      /* a settlement computed under the other setting must not linger */
-    save();
+    chooseGap(readGapMode(gapSel.value, false));
   });
 
   payViaSel.addEventListener("change", function(){
@@ -2848,6 +2912,7 @@
     state.roundTo = shared.roundTo;
     state.roundDest = shared.roundDest;
     state.players = shared.players;
+    state.askBanker = state.gapMode === "banker" && bankerIndex(state.players) < 0;
     dropModesWithoutBanker();
     viewingShared = true;
   }else if(!load()){

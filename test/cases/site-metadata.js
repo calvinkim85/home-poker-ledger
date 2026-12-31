@@ -153,7 +153,7 @@ log("-- the copied settlement carries the site name --");
    A source-level test that cannot tell prose from code is worse than none. */
 var code = html.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\s+/g, " ");
 eq("the clipboard summary still carries the domain",
-   /"Settled " \+ .*homepokerledger\.com"/.test(code), true);
+   /"Settled "\) \+ .*homepokerledger\.com"/.test(code), true);
 eq("the receipt date is built from local calendar parts, never UTC",
    /toISOString/.test(code), false);
 
